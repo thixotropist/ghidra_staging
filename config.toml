@@ -1,0 +1,23 @@
+# The authoritative Ghidra source repo and branch to be used for
+# rebasing
+[ghidra_remote]
+origin = "git@github.com:NationalSecurityAgency/ghidra.git"
+main_branch = "master"
+
+# The local repo to update via pull from ghidra_remote
+[ghidra_local]
+directory = "/home/thixotropist/projects/github/ghidra"
+main_branch = "master"
+
+# The remote repo hosting the staging area
+[this_remote]
+origin = "git@github.com:thixotropist/ghidra_staging.git"
+main_branch = "main"
+
+# Identify the experimental branches to process and the patch files they depend upon
+[[exp_branches]]
+name = "exp_riscv"
+patches = [
+    "0001-Update-RISC-V-vector-and-crypto-SLEIGH-files.patch",
+    "0002-Fix-conditional-constant-MULTIEQUAL-placement.patch",
+]

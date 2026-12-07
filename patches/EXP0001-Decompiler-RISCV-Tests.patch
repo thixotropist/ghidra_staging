@@ -1,0 +1,210 @@
+From: thixotropist <thixotropist@proton.me>
+Date: Tue, 16 Dec 2025 07:42:44 -0500
+Subject: [PATCH] Provide sample RISC-V decompiler datatest and unit test files
+
+---
+ .../Decompiler/certification.manifest         |    1 +
+ .../datatests/riscv_isaext_memcpy.xml         |   30 +
+ .../src/decompile/unittests/riscv_isaext.cc   |   90 +
+ .../RISCV/data/languages/riscv.rv64q.sinc     |   42 +
+ gradle/support/ip.gradle                      |    2 +
+ 5 files changed
+ create mode 100644 Ghidra/Features/Decompiler/src/decompile/datatests/riscv_isaext_memcpy.xml
+ create mode 100644 Ghidra/Features/Decompiler/src/decompile/unittests/riscv_isaext.cc
+diff --git a/Ghidra/Features/Decompiler/certification.manifest b/Ghidra/Features/Decompiler/certification.manifest
+index 249a1158a0..edd91ea89e 100644
+--- a/Ghidra/Features/Decompiler/certification.manifest
++++ b/Ghidra/Features/Decompiler/certification.manifest
+@@ -83,6 +83,7 @@ src/decompile/datatests/readvolatile.xml||GHIDRA||||END|
+ src/decompile/datatests/retspecial.xml||GHIDRA||||END|
+ src/decompile/datatests/retstruct.xml||GHIDRA||||END|
+ src/decompile/datatests/revisit.xml||GHIDRA||||END|
++src/decompile/datatests/riscv_isaext_memcpy.xml||GHIDRA||||END|
+ src/decompile/datatests/sbyte.xml||GHIDRA||||END|
+ src/decompile/datatests/skipnext2.xml||GHIDRA||||END|
+ src/decompile/datatests/stackcorner.xml||GHIDRA||||END|
+diff --git a/Ghidra/Features/Decompiler/src/decompile/datatests/riscv_isaext_memcpy.xml b/Ghidra/Features/Decompiler/src/decompile/datatests/riscv_isaext_memcpy.xml
+new file mode 100644
+index 0000000000..79df311c93
+--- /dev/null
++++ b/Ghidra/Features/Decompiler/src/decompile/datatests/riscv_isaext_memcpy.xml
+@@ -0,0 +1,30 @@
++<decompilertest>
++  <!-- Verify basic handling of memcpy on a RISCV-64 processor with vector 1.0+ and compressed instruction capability -->
++  <!-- Note that the binary is built with march=rv64gcv, not march=RV64GC -->
++  <binaryimage arch="RISCV:LE:64:RV64GC">
++    <bytechunk space="ram" offset="0x100672" readonly="true">
++      d777370c070406021d8f3e9627840602
++      be967df78280
++    </bytechunk>
++    <!-- establish the function name as a symbol so that we can later load it as a function -->
++    <symbol name="memcpy_255" space="ram" offset="0x100672" />
++  </binaryimage>
++  <script>
++    <!-- set the function signature -->
++    <com>parse line extern void memcpy_255(void * dest, void* src, int8 n);</com>
++    <!-- mark the function for decompilation -->
++    <com>load function memcpy_255</com>
++    <!-- perform the decompilation -->
++    <com>dec</com>
++    <!-- generate decompilation as C -->
++    <com>print C</com>
++    <!-- exit the decompiler, preserving the decompilation C output -->
++    <com>quit</com>
++  </script>
++  <!-- Verify that the vector context is set and displayed -->
++  <stringmatch name="vsetvli" min="1" max="1">vsetvli_e8m8tama</stringmatch>
++  <!-- Verify that one vector load is present -->
++  <stringmatch name="vle8" min="1" max="1">vle8_v</stringmatch>
++  <!-- Verify that one vector store is present -->
++  <stringmatch name="vse8" min="1" max="1">vse8_v</stringmatch>
++</decompilertest>
+\ No newline at end of file
+diff --git a/Ghidra/Features/Decompiler/src/decompile/unittests/riscv_isaext.cc b/Ghidra/Features/Decompiler/src/decompile/unittests/riscv_isaext.cc
+new file mode 100644
+index 0000000000..f2b31e8add
+--- /dev/null
++++ b/Ghidra/Features/Decompiler/src/decompile/unittests/riscv_isaext.cc
+@@ -0,0 +1,90 @@
++/* ###
++ * IP: GHIDRA
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++/**
++ * @brief Verify that at least one user pcode operation is defined for each ratified
++ * RISCV instruction set extension included as mandadatory or optional
++ * in the default profile - e..g., rva23
++ */
++#include "architecture.hh"
++#include "grammar.hh"
++#include "test.hh"
++#include <iostream>
++
++namespace ghidra {
++
++static Architecture *glb;
++
++class RiscvPcodeTestEnvironment {
++  Architecture *g;
++public:
++  RiscvPcodeTestEnvironment(void);
++  ~RiscvPcodeTestEnvironment(void);
++  static void build(void);
++};
++
++static RiscvPcodeTestEnvironment theEnviron;
++
++RiscvPcodeTestEnvironment::RiscvPcodeTestEnvironment(void)
++
++{
++  g = (Architecture *)0;
++}
++
++void RiscvPcodeTestEnvironment::build(void)
++
++{
++  if (theEnviron.g != (Architecture *)0) return;
++  ArchitectureCapability *xmlCapability = ArchitectureCapability::getCapability("xml");
++  istringstream s(
++      "<binaryimage arch=\"RISCV:LE:64:RV64GC\"></binaryimage>"
++  );
++  DocumentStorage store;
++  Document *doc = store.parseDocument(s);
++  store.registerTag(doc->getRoot());
++
++  theEnviron.g = xmlCapability->buildArchitecture("", "", &cout);
++  theEnviron.g->init(store);
++
++  glb = theEnviron.g;
++}
++
++RiscvPcodeTestEnvironment::~RiscvPcodeTestEnvironment(void)
++
++{
++  if (g != (Architecture *)0)
++    delete g;
++}
++
++TEST(riscvuserpcode) {
++  RiscvPcodeTestEnvironment::build();
++  // verify that we have a sane number of user ops
++  ASSERT(glb->inst.size() >= 70);
++  // verify that two RISCV vector userpcode ops are known
++  ASSERT(glb->userops.getOp("vsetvli")->getName() == "vsetvli");
++  ASSERT(glb->userops.getOp("vsetivli")->getName() == "vsetivli");
++  // verify that a nonexistent userpcode returns null
++  ASSERT(glb->userops.getOp("vsetivliXXX") == nullptr);
++  // fmv_x_h is defined in riscv.zfh.sinc for half-precision floating point
++  ASSERT(glb->userops.getOp("fmv_x_h")->getName() == "fmv_x_h");
++  // vandn_vv is defined in riscv.zvbb.sinc for vector bit manipulation
++  ASSERT(glb->userops.getOp("vandn_vv")->getName() == "vandn_vv");
++  // vaesdf_vv is defined in riscv.zvkng.sinc for NIST vector crypto
++  ASSERT(glb->userops.getOp("vaesdf_vv")->getName() == "vaesdf_vv");
++  // vsm3c_vi is defined in riscv..sinc for ShangMi vector crypto
++  ASSERT(glb->userops.getOp("vsm3c_vi")->getName() == "vsm3c_vi");
++}
++
++} // End namespace ghidra
+diff --git a/Ghidra/Processors/RISCV/data/languages/riscv.rv64q.sinc b/Ghidra/Processors/RISCV/data/languages/riscv.rv64q.sinc
+index 51849d3a64..53e0ccb893 100644
+--- a/Ghidra/Processors/RISCV/data/languages/riscv.rv64q.sinc
++++ b/Ghidra/Processors/RISCV/data/languages/riscv.rv64q.sinc
+@@ -26,3 +26,45 @@
+ {
+ 	frd = int2float(rs1);
+ }
++
++# The following four definitions are untested, included only because they are present in unrelated binutils testsuite files.
++
++:fle.q rd,frs1D,frs2D is frs2D & frs1D & rd & op0001=0x3 & op0204=0x4 & op0506=0x2 & funct3=0x0 & funct7=0x53
++{
++        rd = zext(frs1D f<= frs2D);
++}
++
++
++:flt.q rd,frs1D,frs2D is frs2D & frs1D & rd & op0001=0x3 & op0204=0x4 & op0506=0x2 & funct3=0x1 & funct7=0x53
++{
++        rd = zext(frs1D f< frs2D);
++}
++
++:fmax.q frd,frs1D,frs2D is frs1D & frd & frs2D & op0001=0x3 & op0204=0x4 & op0506=0x2 & funct3=0x1 & funct7=0x17
++{
++        #TODO  redo this
++        local tmpfrs1 = frs1D;
++        local tmpfrs2 = frs2D;
++        frd = tmpfrs1;
++        if (nan(tmpfrs1) && nan(tmpfrs2)) goto inst_next;
++        if (nan(tmpfrs2)) goto inst_next;
++        frd = tmpfrs2;
++        if (nan(tmpfrs1)) goto inst_next;
++        if (tmpfrs2 f> tmpfrs1) goto inst_next;
++        frd = tmpfrs1;
++}
++
++# fmin.q D,S,T 2a000053 fe00707f SIMPLE (0, 0) 
++:fmin.d frd,frs1D,frs2D is frs1D & frd & frs2D & op0001=0x3 & op0204=0x4 & op0506=0x2 & funct3=0x0 & funct7=0x17
++{
++        #TODO  redo this
++        local tmpfrs1 = frs1D;
++        local tmpfrs2 = frs2D;
++        frd = tmpfrs1;
++        if (nan(tmpfrs1) && nan(tmpfrs2)) goto inst_next;
++        if (nan(tmpfrs2)) goto inst_next;
++        frd = tmpfrs2;
++        if (nan(tmpfrs1)) goto inst_next;
++        if (tmpfrs2 f<= tmpfrs1) goto inst_next;
++        frd = tmpfrs1;
++}
+-- 
+2.56.1

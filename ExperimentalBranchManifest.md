@@ -1,18 +1,56 @@
 # Experimental Branch Manifest
 
-The first experimental branch using this staging repository is something that will never be merged entirely into Ghidra.
-It is intended to research alternatives for improving Ghidra's decompiler handling of RISC-V vector instruction sequences,
-both to recognize common sequences similar to `memcpy` and to understand how Ghidra's type propagation algorithms can adapt
-to those instructions.
+Experimental branches track the Ghidra master branch, applying a set of standalone patches to provide or explore additional
+features.  These branches should be frequently rebased on top of the tip of the Ghidra master branch.  They should be built
+with `gradle buildGhidra` and installed locally.
 
-This branch replaces the existing Ghidra decompiler with a decompiler tuned for:
-* a basic plugin capability, where processor-specific Rules and Actions can be loaded at runtime and kept out of the common Ghidra decompiler build.
-* building on Linux, not Windows or Apple
-* C++20 standard rather than the default C++11 standard
-* build with a C++ logging subsystem imported by the build system
-* build with Bazel rather than gradle or Makefile
-* added decompiler Inspection methods to help identify internal state and integrity rules
-* added decompiler block editing support to convert simple iterative vector blocks into pcode calls
+Experimental branches are configured in the `config.toml` file, currently:
 
-No support of Ghidra code emulation is attempted in this branch.  The entire emphasis is on making the decompiler window useful
-in code inspection.
+```toml
+# The authoritative Ghidra source repo and branch to be used for
+# rebasing
+[ghidra_remote]
+origin = "git@github.com:NationalSecurityAgency/ghidra.git"
+main_branch = "master"
+
+# The local repo to update via pull from ghidra_remote
+[ghidra_local]
+directory = "/home/thixotropist/projects/github/ghidra"
+main_branch = "master"
+
+# The remote repo hosting the staging area
+[this_remote]
+origin = "git@github.com:thixotropist/ghidra_staging.git"
+main_branch = "main"
+
+# Identify the experimental branches to process and the patch files they depend upon
+[[exp_branches]]
+name = "exp_riscv"
+patches = [
+    "0001-Update-RISC-V-vector-and-crypto-SLEIGH-files.patch",
+    "0002-Fix-conditional-constant-MULTIEQUAL-placement.patch",
+]
+```
+
+The python script `operations.py` implements the common workflow:
+
+1. Update the `ghidra_local` repo from the `ghidra_remote` public Ghidra source repo
+2. For each experimental branch in `exp-branches` apply and commit one or more local patches as
+   branches of `ghidra_local`.
+3. Push the experimental branch to Github, where it can be checked out from `git@github.com:thixotropist/ghidra.git`.
+   Note that the tip of these branches will be force-pushed on each rebase, with no retention of history.
+4. enter `ghidra_local.directory`, checkout and build `exp_branch[].name`, verify the build and proper operation.
+
+These steps should be followed in part with the command `operations.py update`.
+
+## Experimental branches present
+
+### exp_riscv
+
+Add support for RISC-V vector instructions (and a few others) at the RVA23 profile and RVV Version 1.0 level.
+The semantic section for these instructions is typically a varadic user pcode chosen for readability in the decompiler
+window.  No emulation support is provided.
+
+### pending
+
+Add a variant of `exp_riscv` for use on Linux only, with C++20 support replacing C++11.
