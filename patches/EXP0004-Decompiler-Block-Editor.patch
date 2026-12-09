@@ -1,0 +1,85 @@
+From e4181eb38627e7ca049aeb908f57e15618114e8e Mon Sep 17 00:00:00 2001
+From: thixotropist@proton.me
+Date: Tue, 8 Decewmber 2026
+Subject: [PATCH 1] Decompiler block editor support
+
+---
+ .../Features/Decompiler/src/decompile/cpp/block.cc |    6 ++++++
+ .../Features/Decompiler/src/decompile/cpp/block.hh |    4 ++++
+ .../Decompiler/src/decompile/cpp/userop.cc         |    6 +++++-
+ 3 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/Ghidra/Features/Decompiler/src/decompile/cpp/block.cc b/Ghidra/Features/Decompiler/src/decompile/cpp/block.cc
+index 55fc9264ea..933b82d926 100644
+--- a/Ghidra/Features/Decompiler/src/decompile/cpp/block.cc
++++ b/Ghidra/Features/Decompiler/src/decompile/cpp/block.cc
+@@ -1260,6 +1260,12 @@ void BlockGraph::clear(void)
+   clearAllFlags();
+ }
+ 
++void BlockGraph::removeComponentLink(FlowBlock* bl)
++{
++  std::vector<FlowBlock*>::iterator position = std::find(list.begin(),list.end(), bl);
++  if (position != list.end()) list.erase(position);
++}
++
+ void BlockGraph::markUnstructured(void)
+ 
+ {
+diff --git a/Ghidra/Features/Decompiler/src/decompile/cpp/block.hh b/Ghidra/Features/Decompiler/src/decompile/cpp/block.hh
+index 4cae06ac47..babec5f35d 100644
+--- a/Ghidra/Features/Decompiler/src/decompile/cpp/block.hh
++++ b/Ghidra/Features/Decompiler/src/decompile/cpp/block.hh
+@@ -168,6 +168,7 @@ public:
+   virtual ~FlowBlock(void) {}			///< Destructor
+   int4 getIndex(void) const { return index; }	///< Get the index assigned to \b this block
+   FlowBlock *getParent(void) { return parent; }	///< Get the parent FlowBlock of \b this
++  void setParent(FlowBlock* newParent) {parent = newParent;} ///< Set the parent FlowBlock of \b this
+   FlowBlock *getImmedDom(void) const { return immed_dom; }	///< Get the immediate dominator FlowBlock
+   FlowBlock *getCopyMap(void) const { return copymap; }		///< Get the mapped FlowBlock
+   const FlowBlock *getParent(void) const { return (const FlowBlock *) parent; }	///< Get the parent FlowBlock of \b this
+@@ -395,6 +396,7 @@ public:
+   BlockGraph(void) { leafCount = 0; }			///< Construct empty structure
+   void clear(void);					///< Clear all component FlowBlock objects
+   virtual ~BlockGraph(void) { clear(); }		///< Destructor
++  void removeComponentLink(FlowBlock* bl); ///< Remove a component FlowBlock link without removing the FlowBlock itself
+   const vector<FlowBlock *> &getList(void) const { return list; }	///< Get the list of component FlowBlock objects
+   int4 getSize(void) const { return list.size(); }	///< Get the number of components
+   FlowBlock *getBlock(int4 i) const { return list[i]; }	///< Get the i-th component
+@@ -574,6 +576,7 @@ class BlockGoto : public BlockGraph {
+ public:
+   BlockGoto(FlowBlock *bl) { gototarget = bl; gototype = f_goto_goto; }	///< Construct given target block
+   FlowBlock *getGotoTarget(void) const { return gototarget; }		///< Get the target block of the goto
++  void setGotoTarget(FlowBlock *target) {gototarget = target;}	///< Set the target block of the goto
+   uint4 getGotoType(void) const { return gototype; }			///< Get the type of unstructured branch
+   bool gotoPrints(void) const;						///< Should a formal goto statement be emitted
+   virtual block_type getType(void) const { return t_goto; }
+@@ -721,6 +724,7 @@ class BlockIfGoto : public BlockIf {
+ public:
+   BlockIfGoto(FlowBlock *target) { gototype = f_goto_goto; gototarget = target; }	///< Constructor
+   FlowBlock *getGotoTarget(void) const { return gototarget; }		///< Get the target of the unstructured edge
++  void setGotoTarget(FlowBlock *target) {gototarget = target;}  ///< set the gototarget
+   uint4 getGotoType(void) const { return gototype; }			///< Get the type of unstructured edge
+   virtual block_type getType(void) const { return t_ifgoto; }
+   virtual void scopeBreak(int4 curexit,int4 curloopexit);
+diff --git a/Ghidra/Features/Decompiler/src/decompile/cpp/userop.cc b/Ghidra/Features/Decompiler/src/decompile/cpp/userop.cc
+index 43bcd87b74..6c51ffe871 100644
+--- a/Ghidra/Features/Decompiler/src/decompile/cpp/userop.cc
++++ b/Ghidra/Features/Decompiler/src/decompile/cpp/userop.cc
+@@ -501,7 +501,11 @@ UserPcodeOp *UserOpManage::registerBuiltin(uint4 i)
+       break;
+     }
+     default:
+-      throw LowlevelError("Bad built-in userop id");
++    {
++      res = glb->pm.registerBuiltin(i);
++      if (res == nullptr)
++        throw LowlevelError("Bad built-in userop id");
++    }
+   }
+   builtinmap[i] = res;
+   return res;
+
+-- 
+2.56.1
+
