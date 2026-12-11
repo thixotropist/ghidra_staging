@@ -179,7 +179,6 @@ if __name__ == "__main__":
             print("\tthis branch is stable - all registered patches have been applied")
             continue
         print(f"\t{change_count} patches are new or modified")
-        
     # always return to the main branch
     if repo.active_branch.name != REBASE_TO_BRANCH:
         repo.git.checkout(REBASE_TO_BRANCH)
